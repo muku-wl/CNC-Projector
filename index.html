@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CNC Projector — Gコード投影</title>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif;--bg:#0b1117;--panel:#111922;--line:#2b3947;--muted:#94a7b8;--accent:#52ecbc;--warn:#ffbf69}
+*{box-sizing:border-box}body{margin:0;background:#000;color:#e7eef4;font-size:14px;overflow:hidden}button,input{font:inherit}button{border:1px solid var(--line);border-radius:7px;padding:10px 12px;background:#1c2935;color:#e7eef4;cursor:pointer;font-weight:650}button:hover{border-color:#8297a8}button:disabled{opacity:.38;cursor:default}button.primary{background:var(--accent);color:#06291f;border-color:var(--accent)}button.small{padding:7px 10px;font-size:12px}input[type=number]{width:100%;background:#0b1117;border:1px solid var(--line);border-radius:6px;padding:10px;color:#fff}input[type=checkbox]{accent-color:var(--accent)}label{display:block;color:#b7c7d5;font-size:12px}#stage{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}#panel{position:fixed;top:15px;left:15px;width:340px;max-width:calc(100vw - 30px);max-height:calc(100dvh - 30px);overflow:auto;background:rgba(17,25,34,.98);border:1px solid var(--line);border-radius:13px;box-shadow:0 14px 50px #000a;scrollbar-width:thin}
+header{padding:18px 19px 15px;border-bottom:1px solid var(--line)}h1{font-size:21px;letter-spacing:-.5px;margin:0 0 5px}.sub{color:var(--muted);font-size:12px;margin:0}.row{display:flex;gap:8px;align-items:center}.row>*{min-width:0}.row.equal>*{flex:1}.section{padding:15px 19px;border-bottom:1px solid var(--line)}h2{font-size:13px;margin:0 0 10px;display:flex;align-items:center;gap:9px}.num{width:23px;height:23px;display:grid;place-items:center;background:#223442;color:#b9d2e0;border-radius:6px;font-size:12px}.done .num{background:#173c32;color:var(--accent)}.hint{font-size:12px;color:var(--muted);line-height:1.55;margin:9px 0 0}.status{font-size:12px;color:var(--accent);margin:8px 0 0;line-height:1.5}.warning{color:var(--warn);white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.5;margin:7px 0 0}.drop{display:block;border:1px dashed #496072;border-radius:8px;text-align:center;padding:15px 8px;color:#cfdfeb;cursor:pointer;background:#0d1720}.drop:hover,.drop.drag{border-color:var(--accent);background:#123228}.drop strong{display:block;font-size:14px;margin-bottom:4px}.file{display:none}.opts{display:grid;grid-template-columns:1fr 1fr;gap:8px 12px;margin-top:10px}.check{display:flex;align-items:center;gap:5px;font-size:12px}.legend{display:flex;gap:15px;font-size:11px;color:var(--muted);margin-top:10px}.dot{display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:4px}.cut{background:#53ffba}.rapid{background:#59b7ff}.air{background:#ffcc66}
+#hud{position:fixed;top:15px;left:50%;transform:translateX(-50%);max-width:calc(100vw - 30px);display:none;gap:8px;align-items:center;background:#111b25e8;border:1px solid #435466;border-radius:9px;padding:10px 12px;box-shadow:0 10px 30px #000a;z-index:2}#hud span{font-size:13px;line-height:1.5}#hud button{white-space:nowrap;padding:7px 9px;font-size:12px}.hidden{display:none!important}#reopen{position:fixed;right:12px;bottom:12px;opacity:.65;display:none}#mode-tag{font-size:11px;color:#9fb4c4;border:1px solid #354654;border-radius:12px;padding:3px 7px;margin-left:auto}.footer{padding:12px 19px;color:#8197a8;font-size:11px;line-height:1.45}#alert{position:fixed;bottom:14px;right:14px;max-width:440px;color:#ffca88;background:#2a1e11e8;border:1px solid #79562c;border-radius:8px;padding:10px;display:none;font-size:12px;pointer-events:none}
+@media(max-width:550px){#panel{width:300px;top:8px;left:8px;max-width:calc(100vw - 16px);max-height:calc(100dvh - 16px)}#hud{flex-wrap:wrap;width:max-content}header,.section{padding:12px 14px}}
+</style>
+</head>
+<body>
+<canvas id="stage" aria-label="投影面"></canvas>
+<aside id="panel">
+<header><div class="row"><h1>CNC Projector</h1><span id="mode-tag">未校正</span></div><p class="sub">Gコードの実寸投影 · v0.1</p><div class="row equal" style="margin-top:13px"><button id="full">全画面にする</button><button id="hide" title="Hキー">パネルを隠す</button></div><p class="hint">投影先の画面にこのウィンドウを移動し、全画面にしてから校正してください。</p></header>
+<section class="section" id="s1"><h2><span class="num">1</span> 投影範囲（四角形）</h2>
+<div class="row equal"><label>実寸 X [mm]<input id="w" type="number" min="1" max="100000" step="0.1" value="500"></label><label>実寸 Y [mm]<input id="h" type="number" min="1" max="100000" step="0.1" value="300"></label></div>
+<div class="row equal" style="margin-top:9px"><button class="primary" id="cal">四隅を指定</button><button id="reset" class="small">解除</button></div><p class="hint">実際に測った長方形の寸法を入力。左下（−X, −Y）→右下→右上→左上の順でクリックします。</p><p class="status" id="calStatus">未校正</p>
+</section>
+<section class="section" id="s2"><h2><span class="num">2</span> CNCの加工原点</h2><button class="primary" id="setOrigin" style="width:100%" disabled>原点 (X0, Y0) を指定</button><p class="hint">材料上のG54などのワーク原点をクリック。四角形の中の任意の位置を選べます。</p><div class="row equal" style="margin-top:8px"><label>X（校正枠基準 mm）<input id="ox" type="number" step="0.1" disabled placeholder="—"></label><label>Y（校正枠基準 mm）<input id="oy" type="number" step="0.1" disabled placeholder="—"></label></div><p class="status" id="originStatus">四隅指定後に設定可能</p></section>
+<section class="section" id="s3"><h2><span class="num">3</span> Gコード読み込み</h2><label class="drop" id="drop"><strong>ファイルを選択 / ドロップ</strong><span>.nc / .gcode / .tap / .txt</span><input class="file" id="file" type="file" accept=".nc,.gcode,.tap,.txt,.ngc,.cnc"></label><div class="row equal" style="margin-top:8px"><button id="sample" class="small">サンプルを表示</button><button id="clearFile" class="small" disabled>クリア</button></div><p class="status" id="fileStatus">ファイル未選択</p><div id="parseWarnings" class="warning"></div></section>
+<section class="section"><h2>投影オプション</h2><div class="row equal"><label>材料上面 Z [mm]<input type="number" id="surface" value="0" step="0.1"></label><label>工具直径 [mm]<input type="number" id="diam" value="3.175" min="0" max="500" step="0.001"></label></div>
+<div class="opts"><label class="check"><input id="showCut" type="checkbox" checked>切削経路</label><label class="check"><input id="showRapid" type="checkbox">早送り移動</label><label class="check"><input id="showAir" type="checkbox">空中送り</label><label class="check"><input id="showWidth" type="checkbox">工具幅</label><label class="check"><input id="showGrid" type="checkbox" checked>校正枠・グリッド</label><label class="check"><input id="showOrigin" type="checkbox" checked>原点マーカー</label></div><div class="legend"><span><i class="dot cut"></i>切削</span><span><i class="dot rapid"></i>早送り</span><span><i class="dot air"></i>空中送り</span></div>
+<p id="bounds" class="status"></p><p id="outside" class="warning"></p><button id="project" class="primary" style="width:100%;margin-top:12px" disabled>投影モードへ</button><p class="hint">H: パネル表示切替 / Esc: 校正中断・全画面解除。投影モードは黒背景、枠なしで表示します。</p></section>
+<footer class="footer">目視確認用。制御機への送信機能はありません。実加工前には必ず機械側と原点・工具・干渉を確認してください。</footer>
+</aside>
+<div id="hud"><span id="hudText"></span><button id="undo">戻る</button><button id="next" class="hidden">確定</button><button id="cancel">中断</button></div>
+<button id="reopen" class="small" title="Hキー">設定を開く (H)</button><div id="alert"></div>
+<script>
+'use strict';
+// ---- G-code interpreter (millimetres, XY projection) ----
+const EPS=1e-8, TAU=Math.PI*2, MAX_SEG=300000;
+const finite=Number.isFinite, clip=(v,a,b)=>Math.max(a,Math.min(b,v));
+function parseGcode(source){
+  const segments=[], warnings=[], errors=[]; let units=1, absolute=true, arcAbs=false, plane=17, motion=0, work=54, usedWork=null;
+  let pos={x:NaN,y:NaN,z:NaN}; let ended=false, seenFeed=false, toolChanges=0;
+  function warn(line,msg,fatal=false){const a=fatal?errors:warnings;if(a.length<16)a.push('L'+line+': '+msg);}
+  function add(a,b,type,line){if(![a.x,a.y,b.x,b.y].every(finite)||Math.hypot(b.x-a.x,b.y-a.y)<EPS)return;
+    if(segments.length>=MAX_SEG)throw Error('工具経路が多すぎます（30万区間上限）');
+    segments.push({a:{...a},b:{...b},type,line});}
+  const lines=source.split(/\r?\n/);
+  for(let i=0;i<lines.length&&!ended;i++){
+    let line=lines[i].replace(/\([^)]*\)/g,'').replace(/;.*$/,'').replace(/\s+/g,'').toUpperCase();if(!line||line==='%')continue;
+    if(/[#\[\]{}]/.test(line)){warn(i+1,'変数・式・マクロは非対応',true);continue;}
+    const tokens=[...line.matchAll(/([A-Z])([+-]?(?:\d+(?:\.\d*)?|\.\d+))/g)];
+    if(!tokens.length){warn(i+1,'認識できない行',true);continue;} if(line.replace(/([A-Z])([+-]?(?:\d+(?:\.\d*)?|\.\d+))/g,'').replace(/%/g,'').length){warn(i+1,'解釈できない文字列',true);continue;}
+    const g=[],m=[],v={};for(const t of tokens){const n=Number(t[2]);if(t[1]==='G')g.push(n);else if(t[1]==='M')m.push(n);else v[t[1]]=n;}
+    if(m.includes(6)&&++toolChanges>1&&toolChanges===2)warnings.push('複数工具の経路をまとめて表示します。工具径は入力した1種類のみです。');
+    if(m.some(n=>[97,98,99].includes(n)))warn(i+1,'サブプログラムは非対応',true);
+    if(['A','B','C','U','V','W'].some(k=>k in v))warn(i+1,'回転軸・追加軸は非対応',true);
+    let skip=false, machine=false, home=false;
+    for(const n of g){
+      if(n===20)units=25.4;else if(n===21)units=1;
+      else if(n===90)absolute=true;else if(n===91)absolute=false;
+      else if(n===90.1)arcAbs=true;else if(n===91.1)arcAbs=false;
+      else if([17,18,19].includes(n))plane=n;
+      else if([0,1,2,3].includes(n))motion=n;
+      else if(n>=54&&n<=59.3){work=n;}
+      else if(n===53){machine=true;skip=true;warn(i+1,'G53機械座標移動は投影しません');}
+      else if([28,30].includes(n)){home=true;skip=true;warn(i+1,'原点復帰経路は投影しません');}
+      else if(n===4){skip=true;}
+      else if([40,49,61,61.1,64,80,93,94,95].includes(n)){if(n===80)motion=null;}
+      else if([10,41,42,41.1,42.1,43,43.1,43.2,50,51,52,68,69,92,92.1,92.2,92.3].includes(n)){warn(i+1,'座標・補正命令 G'+n+' は非対応',true);skip=true;}
+      else {warn(i+1,'非対応命令 G'+n,true);skip=true;}
+    }
+    if(machine||home){let keys=['x','y','z'].filter(k=>k.toUpperCase() in v);if(home&&!keys.length)keys=['x','y','z'];for(const k of keys)pos[k]=NaN;}
+    const hasAxis=['X','Y','Z'].some(k=>k in v), hasArc=['I','J','R'].some(k=>k in v);
+    if(!skip&&motion!==null&&(hasAxis||((motion===2||motion===3)&&hasArc))){
+      if(usedWork===null)usedWork=work;else if(work!==usedWork){warn(i+1,'複数ワーク座標系は非対応',true);break;}
+      const start={...pos}, end={...pos};
+      for(const k of ['x','y','z']){const u=k.toUpperCase();if(u in v)end[k]=absolute?v[u]*units:pos[k]+v[u]*units;}
+      if(![end.x,end.y].every(finite)&&('X' in v||'Y' in v))warn(i+1,'XYの初期座標が未確定（絶対座標で指定してください）',!absolute|| (motion!==0));
+      if(motion===0||motion===1){if(motion===1&&('X' in v||'Y' in v)){
+          seenFeed=true;if(![start.x,start.y].every(finite))warn(i+1,'始点不明の送り経路',true);}
+        add(start,end,motion===0?'rapid':'feed',i+1);
+      } else {
+        seenFeed=true;
+        if(plane!==17)warn(i+1,'G17以外の円弧は非対応',true);
+        else if(![start.x,start.y,end.x,end.y].every(finite))warn(i+1,'円弧の始点・終点が不明',true);
+        else {
+          const cw=motion===2, dx=end.x-start.x,dy=end.y-start.y,d=Math.hypot(dx,dy);let center;
+          if('R' in v){
+            const R=v.R*units,r=Math.abs(R);if(d<EPS||d>2*r+1e-6)warn(i+1,'無効なR円弧',true);
+            else{const mx=(start.x+end.x)/2,my=(start.y+end.y)/2,h=Math.sqrt(Math.max(0,r*r-d*d/4)),sign=(cw?-1:1)*(R<0?-1:1);
+              center={x:mx-sign*dy/d*h,y:my+sign*dx/d*h};}
+          }else if('I' in v||'J' in v){
+            if(arcAbs&&(!('I' in v)||!('J' in v)))warn(i+1,'絶対円弧中心のI/Jが不足',true);
+            else center={x:arcAbs?v.I*units:start.x+(v.I||0)*units,y:arcAbs?v.J*units:start.y+(v.J||0)*units};
+          }else warn(i+1,'円弧のI/J/Rが未指定',true);
+          if(center){
+            const r=Math.hypot(start.x-center.x,start.y-center.y),r2=Math.hypot(end.x-center.x,end.y-center.y);
+            if(r<EPS||Math.abs(r-r2)>Math.max(.03,r*.001))warn(i+1,'円弧の半径が一致しません',true);
+            else {const a=Math.atan2(start.y-center.y,start.x-center.x), e=Math.atan2(end.y-center.y,end.x-center.x);
+              let sweep=cw?-((a-e+TAU)%TAU):((e-a+TAU)%TAU);if(Math.abs(sweep)<EPS)sweep=cw?-TAU:TAU;
+              const step=Math.min(Math.PI/18,2*Math.acos(clip(1-.025/r,-1,1)));
+              const count=Math.max(1,Math.ceil(Math.abs(sweep)/Math.max(step,1e-6)));
+              if(count>MAX_SEG-segments.length)throw Error('円弧の分割数が上限を超えました');
+              let prev=start;for(let j=1;j<=count;j++){const t=j/count,ang=a+sweep*t,p=j===count?end:{x:center.x+r*Math.cos(ang),y:center.y+r*Math.sin(ang),z:finite(start.z)&&finite(end.z)?start.z+(end.z-start.z)*t:NaN};add(prev,p,'feed',i+1);prev=p;}
+            }
+          }
+        }
+      }
+      pos=end;
+    }
+    if(m.some(n=>n===2||n===30))ended=true;
+  }
+  if(seenFeed&&segments.some(s=>s.type==='feed'&&(!finite(s.a.z)||!finite(s.b.z))))warnings.push('Z座標が不明な送り区間は切削候補として表示します。');
+  if(!segments.length&&!errors.length)warnings.push('表示可能なXY移動がありません。');
+  return {segments,warnings,errors,work:usedWork,lines:lines.length};
+}
+function classified(seg,z){
+  if(seg.type==='rapid')return [{...seg,kind:'rapid'}];
+  const a=seg.a,b=seg.b;
+  if(!finite(a.z)||!finite(b.z))return [{...seg,kind:'cut'}];
+  const ac=a.z<=z+EPS,bc=b.z<=z+EPS;
+  if(ac===bc)return [{...seg,kind:ac?'cut':'air'}];
+  const t=clip((z-a.z)/(b.z-a.z),0,1),p={x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t,z};
+  return [{a,b:p,kind:ac?'cut':'air'},{a:p,b,kind:bc?'cut':'air'}].filter(s=>Math.hypot(s.a.x-s.b.x,s.a.y-s.b.y)>EPS);
+}
+// ---- Projective calibration ----
+function solve(A,b){const n=b.length,M=A.map((r,i)=>[...r,b[i]]);
+ for(let j=0;j<n;j++){let p=j;for(let i=j+1;i<n;i++)if(Math.abs(M[i][j])>Math.abs(M[p][j]))p=i;
+  if(Math.abs(M[p][j])<1e-10)throw Error('四隅が一直線または重複しています');[M[j],M[p]]=[M[p],M[j]];
+  const q=M[j][j];for(let k=j;k<=n;k++)M[j][k]/=q;
+  for(let i=0;i<n;i++)if(i!==j){const f=M[i][j];for(let k=j;k<=n;k++)M[i][k]-=f*M[j][k];}}
+ return M.map(r=>r[n]);}
+function homography(src,dst){const A=[],b=[];for(let i=0;i<4;i++){const {x,y}=src[i],{x:u,y:v}=dst[i];A.push([x,y,1,0,0,0,-u*x,-u*y],[0,0,0,x,y,1,-v*x,-v*y]);b.push(u,v);}return [...solve(A,b),1];}
+function map(H,p){const d=H[6]*p.x+H[7]*p.y+H[8];return {x:(H[0]*p.x+H[1]*p.y+H[2])/d,y:(H[3]*p.x+H[4]*p.y+H[5])/d};}
+function validQuad(ps){if(ps.length!==4)return false;let sign=0;for(let i=0;i<4;i++){const a=ps[i],b=ps[(i+1)%4],c=ps[(i+2)%4];const cross=(b.x-a.x)*(c.y-b.y)-(b.y-a.y)*(c.x-b.x);if(Math.abs(cross)<25||Math.hypot(b.x-a.x,b.y-a.y)<12)return false;const s=Math.sign(cross);if(sign&&s!==sign)return false;sign=s;}return true;}
+const rect=(w,h)=>[{x:0,y:0},{x:w,y:0},{x:w,y:h},{x:0,y:h}];
+// ---- UI ----
+const $=id=>document.getElementById(id),canvas=$('stage'),ctx=canvas.getContext('2d');
+let W=0,H=0,dpr=1,corners=[],draft=[],origin=null,transform=null,inverse=null,state='idle',job=null,jobName='',hidden=false,pure=false,mouse=null,frame=0,viewSignature=null;
+let cachedParts=[], cachedZ=null, cachedJob=null,hudHidden=false;
+const cornerNames=['左下 (-X, -Y)','右下 (+X, -Y)','右上 (+X, +Y)','左上 (-X, +Y)'];
+function dims(){return {w:Number($('w').value),h:Number($('h').value)}}
+function dimensionsValid(){const {w,h}=dims();return finite(w)&&finite(h)&&w>=1&&h>=1&&w<=100000&&h<=100000;}
+function calc(){if(!dimensionsValid()||!validQuad(corners))throw Error('投影範囲の寸法・四隅を確認してください');const {w,h}=dims();transform=homography(rect(w,h),corners);inverse=homography(corners,rect(w,h));}
+function toScreen(p){return map(transform,p)}
+function viewportKey(){return [innerWidth,innerHeight,devicePixelRatio,!!document.fullscreenElement].join('/')}
+function resize(){const sig=viewportKey(),changed=viewSignature!==null&&sig!==viewSignature;
+ W=innerWidth;H=innerHeight;dpr=devicePixelRatio||1;canvas.width=Math.round(W*dpr);canvas.height=Math.round(H*dpr);canvas.style.width=W+'px';canvas.style.height=H+'px';ctx.setTransform(dpr,0,0,dpr,0,0);
+ if(changed&&(transform||state!=='idle')){clearCalibration();state='idle';pure=false;showPanel();notice('画面サイズまたは全画面状態が変わりました。再校正してください。');}
+ viewSignature=sig;refresh();}
+function clearCalibration(){corners=[];origin=null;transform=null;inverse=null;draft=[];}
+function showPanel(){hidden=false;$('panel').classList.remove('hidden');$('reopen').style.display='none';}
+function hidePanel(){hidden=true;$('panel').classList.add('hidden');$('reopen').style.display=state==='idle'&&!pure?'block':'none';}
+function notice(msg){$('alert').textContent=msg;$('alert').style.display=msg?'block':'none';}
+function beginCalibration(){if(!dimensionsValid()){notice('X・Yの実寸を1〜100000 mmで指定してください。');return;}pure=false;draft=[];state='corners';mouse=null;hudHidden=false;notice('');hidePanel();refresh();}
+function beginOrigin(){if(!transform)return;pure=false;state='origin';mouse=null;hudHidden=false;notice('');hidePanel();refresh();}
+function finishOrigin(p){const {w,h}=dims();if(!finite(p.x)||!finite(p.y)||p.x<-.001||p.y<-.001||p.x>w+.001||p.y>h+.001){notice('校正枠内で原点を指定してください。');return;}origin={x:clip(p.x,0,w),y:clip(p.y,0,h)};state='idle';notice('');showPanel();refresh();}
+function commitCorners(){if(!validQuad(draft)){notice('四隅が交差・重複しています。順番を確認してください。');return;}
+  const oldCorners=corners,oldOrigin=origin;corners=draft.map(p=>({...p}));try{calc();}catch(e){corners=oldCorners;origin=oldOrigin;if(oldCorners.length)calc();else{transform=null;inverse=null;}notice(e.message);return;}origin=null;draft=[];beginOrigin();}
+function abandon(){state='idle';draft=[];mouse=null;notice('');showPanel();refresh();}
+function schedule(){if(!frame)frame=requestAnimationFrame(()=>{frame=0;draw()});}
+function parts(){const z=Number($('surface').value);if(cachedJob!==job||cachedZ!==z){cachedJob=job;cachedZ=z;cachedParts=job&&!job.errors.length?job.segments.flatMap(s=>classified(s,finite(z)?z:0)):[];}return cachedParts;}
+function visible(s){return $('show'+(s.kind==='cut'?'Cut':s.kind==='rapid'?'Rapid':'Air')).checked}
+function refresh(){
+ const cal=!!transform,org=!!origin; $('mode-tag').textContent=cal?(org?'校正済':'原点待ち'):'未校正';$('s1').classList.toggle('done',cal);$('s2').classList.toggle('done',org);$('s3').classList.toggle('done',!!job&&!job.errors.length);
+ $('calStatus').textContent=cal?'4点校正済み · '+dims().w+' × '+dims().h+' mm':'未校正';
+ $('setOrigin').disabled=!cal;$('ox').disabled=$('oy').disabled=!org;
+ $('originStatus').textContent=org?'加工原点を設定済み':cal?'校正枠内の位置を選んでください':'四隅指定後に設定可能';
+ $('ox').value=org?Number(origin.x.toFixed(3)):'';$('oy').value=org?Number(origin.y.toFixed(3)):'';
+ $('hud').style.display=state==='idle'||hudHidden?'none':'flex';$('next').classList.toggle('hidden',state!=='corners'||draft.length!==4);$('undo').classList.toggle('hidden',state!=='corners');$('undo').disabled=!draft.length;
+ $('hudText').textContent=state==='corners'?(draft.length===4?'4点を確認。矢印キーで最後の点を微調整 → 確定':'校正 '+(draft.length+1)+'/4：'+cornerNames[draft.length]+' をクリック'):state==='origin'?'加工原点 X0 / Y0 をクリック':'';
+ $('fileStatus').textContent=job?(jobName+' · '+job.lines.toLocaleString()+' 行 · '+job.segments.length.toLocaleString()+' 区間'+(job.work?' · G'+job.work:'')+(job.errors.length?' · 投影停止':'')):'ファイル未選択';
+ $('clearFile').disabled=!job;$('parseWarnings').textContent=job?[...job.errors.map(x=>'停止: '+x),...job.warnings].slice(0,10).join('\n'):'';
+ $('project').disabled=!(cal&&org&&job&&!job.errors.length&&job.segments.length);
+ let minX=Infinity,minY=Infinity,maxX=-Infinity,maxY=-Infinity,out=0,n=0;const r=$('showWidth').checked?Math.max(0,Number($('diam').value)||0)/2:0,{w,h}=dims();
+ for(const s of parts()){if(s.kind!=='cut')continue;n++;let outside=false;for(const p of [s.a,s.b]){minX=Math.min(minX,p.x-r);maxX=Math.max(maxX,p.x+r);minY=Math.min(minY,p.y-r);maxY=Math.max(maxY,p.y+r);if(org&&(p.x+origin.x-r<-.001||p.x+origin.x+r>w+.001||p.y+origin.y-r<-.001||p.y+origin.y+r>h+.001))outside=true;}if(outside)out++;}
+ $('bounds').textContent=n?'切削範囲 X '+minX.toFixed(2)+' ～ '+maxX.toFixed(2)+' / Y '+minY.toFixed(2)+' ～ '+maxY.toFixed(2)+' mm':'';
+ $('outside').textContent=out?'警告: '+out+' 切削区間が校正枠外です（枠外は投影されません）。':'';
+ if(state==='idle'&&pure&&out)notice('警告: 切削範囲が校正枠外にあります。');
+ schedule();
+}
+function line(a,b,color,width=1,dash=[]){if(![a.x,a.y,b.x,b.y].every(finite))return;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.setLineDash(dash);ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);}
+function poly(ps,color,fill=null,width=1){if(!ps.length||ps.some(p=>!finite(p.x)||!finite(p.y)))return;ctx.beginPath();ctx.moveTo(ps[0].x,ps[0].y);for(const p of ps.slice(1))ctx.lineTo(p.x,p.y);if(ps.length>2)ctx.closePath();if(fill){ctx.fillStyle=fill;ctx.fill();}if(color){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();}}
+function marker(p,label,color='#52ecbc'){if(!p||!finite(p.x)||!finite(p.y))return;line({x:p.x-10,y:p.y},{x:p.x+10,y:p.y},color,1.6);line({x:p.x,y:p.y-10},{x:p.x,y:p.y+10},color,1.6);ctx.strokeStyle=color;ctx.beginPath();ctx.arc(p.x,p.y,6,0,TAU);ctx.stroke();ctx.fillStyle=color;ctx.font='12px system-ui';ctx.textBaseline='middle';ctx.fillText(label,p.x+13,p.y-12);}
+// Clip in physical coordinates before the perspective transform (also avoids extrapolating through a projective pole).
+function clipSegment(a,b,w,h){let lo=0,hi=1;const dx=b.x-a.x,dy=b.y-a.y;
+ for(const [p,q] of [[-dx,a.x],[dx,w-a.x],[-dy,a.y],[dy,h-a.y]]){if(Math.abs(p)<EPS){if(q<0)return null;}else{const t=q/p;if(p<0)lo=Math.max(lo,t);else hi=Math.min(hi,t);if(lo>hi)return null;}}
+ return [{x:a.x+lo*dx,y:a.y+lo*dy},{x:a.x+hi*dx,y:a.y+hi*dy}];}
+function clipPolygon(ps,w,h){for(const [axis,bound,sign] of [['x',0,1],['x',w,-1],['y',0,1],['y',h,-1]]){const next=[];if(!ps.length)return next;for(let i=0;i<ps.length;i++){const a=ps[i],b=ps[(i+1)%ps.length],aIn=sign*(a[axis]-bound)>=0,bIn=sign*(b[axis]-bound)>=0;if(aIn)next.push(a);if(aIn!==bIn){const t=(bound-a[axis])/(b[axis]-a[axis]);next.push({x:a.x+t*(b.x-a.x),y:a.y+t*(b.y-a.y)});}}ps=next;}return ps;}
+function strokePaths(items,kind,color,width){ctx.strokeStyle=color;ctx.lineWidth=width;ctx.lineCap='round';ctx.lineJoin='round';ctx.setLineDash(kind==='rapid'?[5,5]:kind==='air'?[3,4]:[]);ctx.beginPath();const {w,h}=dims();for(const s of items){if(s.kind!==kind)continue;const clipped=clipSegment({x:s.a.x+origin.x,y:s.a.y+origin.y},{x:s.b.x+origin.x,y:s.b.y+origin.y},w,h);if(!clipped)continue;const [a,b]=clipped.map(toScreen);if(![a.x,a.y,b.x,b.y].every(finite))continue;ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);}ctx.stroke();ctx.setLineDash([]);}
+function capsule(a,b,r){const angle=Math.atan2(b.y-a.y,b.x-a.x),p=[];for(let i=0;i<=8;i++){const t=angle+Math.PI/2+i*Math.PI/8;p.push({x:a.x+r*Math.cos(t),y:a.y+r*Math.sin(t)});}for(let i=0;i<=8;i++){const t=angle-Math.PI/2+i*Math.PI/8;p.push({x:b.x+r*Math.cos(t),y:b.y+r*Math.sin(t)});}return p;}
+function draw(){
+ ctx.setTransform(dpr,0,0,dpr,0,0);ctx.fillStyle=pure||state!=='idle'?'#000':'#0a1016';ctx.fillRect(0,0,W,H);
+ if(!transform&&state==='idle'){ctx.fillStyle='#273847';for(let x=16;x<W;x+=24)for(let y=16;y<H;y+=24)ctx.fillRect(x,y,1,1);ctx.fillStyle='#8ba1b1';ctx.font='16px system-ui';ctx.textAlign='center';ctx.fillText('四隅を指定して投影面を校正',W>700?(W+340)/2:W/2,H/2);ctx.textAlign='start';return;}
+ if(transform&&state!=='corners'){
+  const {w,h}=dims();
+  if(!pure&&$('showGrid').checked){poly(corners,'#5c8194','#0d1a22',1.5);const step=Math.max(10,Math.ceil(Math.max(w,h)/20/10)*10);
+   for(let x=step;x<w;x+=step)line(toScreen({x,y:0}),toScreen({x,y:h}),'#294451',1);
+   for(let y=step;y<h;y+=step)line(toScreen({x:0,y}),toScreen({x:w,y}),'#294451',1);
+   corners.forEach((p,i)=>marker(p,['−X −Y','+X −Y','+X +Y','−X +Y'][i],'#71b0cb'));
+  }
+  if(state==='origin'){poly(corners,'#52ecbc',null,2);if(mouse){const p=map(inverse,mouse);if(p.x>=0&&p.y>=0&&p.x<=w&&p.y<=h)marker(mouse,p.x.toFixed(1)+', '+p.y.toFixed(1)+' mm','#fff');}}
+  if(origin&&job&&!job.errors.length&&state==='idle'){
+   ctx.save();ctx.beginPath();corners.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.closePath();ctx.clip();
+   const p=parts(),radius=Math.max(0,Number($('diam').value)||0)/2;
+   if($('showWidth').checked&&$('showCut').checked&&radius>0){
+     ctx.fillStyle='rgba(73,255,175,.17)';ctx.beginPath();for(const s of p){if(s.kind!=='cut')continue;const ps=clipPolygon(capsule({x:s.a.x+origin.x,y:s.a.y+origin.y},{x:s.b.x+origin.x,y:s.b.y+origin.y},radius),w,h).map(toScreen);if(ps.length<3||ps.some(q=>!finite(q.x)||!finite(q.y)))continue;ps.forEach((q,i)=>i?ctx.lineTo(q.x,q.y):ctx.moveTo(q.x,q.y));ctx.closePath();}ctx.fill();}
+   for(const [kind,color,width] of [['rapid','#59b7ff',1],['air','#ffcc66',1.2],['cut','#53ffba',2]])if(visible({kind}))strokePaths(p,kind,color,width);
+   ctx.restore();
+  }
+  if(origin&&$('showOrigin').checked&&state!=='origin')marker(toScreen(origin),'X0 Y0','#fff');
+ }
+ if(state==='corners'){
+  if(draft.length>1){for(let i=1;i<draft.length;i++)line(draft[i-1],draft[i],'#52ecbc',1.5);if(draft.length===4)line(draft[3],draft[0],validQuad(draft)?'#52ecbc':'#ff6d6d',1.5);}
+  draft.forEach((p,i)=>marker(p,String(i+1)+' '+cornerNames[i],'#52ecbc'));
+  if(mouse&&draft.length<4){line({x:0,y:mouse.y},{x:W,y:mouse.y},'#28404a',1);line({x:mouse.x,y:0},{x:mouse.x,y:H},'#28404a',1);marker(mouse,String(draft.length+1),'#fff');}
+ }
+}
+canvas.addEventListener('pointermove',e=>{mouse={x:e.clientX,y:e.clientY};if(state!=='idle')schedule();});
+canvas.addEventListener('pointerleave',()=>{mouse=null;if(state!=='idle')schedule();});
+canvas.addEventListener('pointerdown',e=>{if(e.button!==0)return;const p={x:e.clientX,y:e.clientY};if(state==='corners'&&draft.length<4){draft.push(p);notice('');refresh();}else if(state==='origin')finishOrigin(map(inverse,p));});
+$('cal').onclick=beginCalibration;$('setOrigin').onclick=beginOrigin;$('next').onclick=commitCorners;$('cancel').onclick=abandon;$('undo').onclick=()=>{draft.pop();refresh();};$('reset').onclick=()=>{clearCalibration();notice('');refresh();};
+$('hide').onclick=hidePanel;$('reopen').onclick=()=>{pure=false;showPanel();notice('');refresh();};
+$('project').onclick=()=>{pure=true;hidePanel();notice('');refresh()};
+$('full').onclick=async()=>{try{if(document.fullscreenElement){await document.exitFullscreen();}else if(document.documentElement.requestFullscreen){await document.documentElement.requestFullscreen();}else notice('このブラウザは全画面APIに非対応です。OSの全画面機能を利用してください。');}catch(e){notice('全画面表示に失敗しました: '+e.message);}};
+document.addEventListener('fullscreenchange',()=>{$('full').textContent=document.fullscreenElement?'全画面を解除':'全画面にする';resize()});
+document.addEventListener('keydown',e=>{if(e.target.matches?.('input,textarea'))return;if(e.key.toLowerCase()==='h'&&state==='idle'){e.preventDefault();if(hidden){pure=false;showPanel();notice('');}else hidePanel();refresh();}else if(e.key.toLowerCase()==='h'&&state!=='idle'){hudHidden=!hudHidden;refresh();}else if(e.key==='Escape'&&state!=='idle'){abandon();}else if(e.key==='Enter'&&state==='corners'&&draft.length===4){commitCorners();}else if(e.key==='Backspace'&&state==='corners'){e.preventDefault();draft.pop();refresh();}else if(state==='corners'&&draft.length&&e.key.startsWith('Arrow')){e.preventDefault();const p=draft[draft.length-1],n=e.shiftKey?10:1;if(e.key==='ArrowLeft')p.x-=n;if(e.key==='ArrowRight')p.x+=n;if(e.key==='ArrowUp')p.y-=n;if(e.key==='ArrowDown')p.y+=n;p.x=clip(p.x,0,W);p.y=clip(p.y,0,H);refresh();}});
+for(const id of ['w','h'])$(id).addEventListener('change',()=>{if(transform){clearCalibration();notice('校正範囲の寸法を変更したため、四隅を再指定してください。');}refresh();});
+for(const id of ['ox','oy'])$(id).addEventListener('change',()=>{if(origin){const {w,h}=dims(),x=Number($('ox').value),y=Number($('oy').value);if(finite(x)&&finite(y)&&x>=0&&y>=0&&x<=w&&y<=h){origin={x,y};notice('');}else notice('原点は校正枠の内側に設定してください。');}refresh();});
+for(const id of ['surface','diam','showCut','showRapid','showAir','showWidth','showGrid','showOrigin'])$(id).addEventListener('change',refresh);
+const sample=`(CNC Projector demonstration — not for machining)
+G21 G90 G17 G54
+G0 X0 Y0 Z5
+G0 X12 Y12
+G1 Z-1 F100
+G1 X92 Y12 F700
+G1 X104 Y28
+G1 X90 Y44
+G1 X12 Y44
+G1 X12 Y12
+G0 Z5
+G0 X57 Y22
+G1 Z-1
+G3 X57 Y22 I0 J6
+G0 Z5
+G0 X118 Y12
+G1 Z-1
+G1 X173 Y12
+G1 X173 Y44
+G1 X118 Y44
+G1 X118 Y12
+G0 Z5
+M30`;
+function loadSource(source,name){try{job=parseGcode(source);jobName=name;notice('');}catch(e){job=null;jobName='';notice('読み込み失敗: '+e.message);}refresh();}
+async function loadFile(file){if(!file)return;if(file.size>15*1024*1024){notice('ファイルの上限は15 MBです。');return;}try{loadSource(await file.text(),file.name);}catch(e){notice('読み込み失敗: '+e.message);}}
+$('file').onchange=e=>{loadFile(e.target.files[0]);e.target.value='';};
+$('drop').addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('drag')});$('drop').addEventListener('dragleave',()=>$('drop').classList.remove('drag'));$('drop').addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('drag');loadFile(e.dataTransfer.files[0]);});
+window.addEventListener('dragover',e=>e.preventDefault());window.addEventListener('drop',e=>{e.preventDefault();if(!$('drop').contains(e.target))loadFile(e.dataTransfer.files[0]);});
+$('sample').onclick=()=>loadSource(sample,'サンプル（加工禁止）');$('clearFile').onclick=()=>{job=null;jobName='';notice('');refresh()};
+window.addEventListener('resize',resize);resize();
+</script>
+</body>
+</html>
